@@ -20,6 +20,7 @@ import {ConnectionType} from './connection_type.js';
 import * as ContextMenu from './contextmenu.js';
 import {ContextMenuRegistry} from './contextmenu_registry.js';
 import * as eventUtils from './events/utils.js';
+import {getFocusManager} from './focus_manager.js';
 import type {InsertionMarker} from './insertion_marker.js';
 import type {IContextMenu} from './interfaces/i_contextmenu.js';
 import type {IFocusableNode} from './interfaces/i_focusable_node.js';
@@ -407,8 +408,22 @@ export class RenderedConnection
       requestAnimationFrame(() => {
         const parent = highlightSvg.parentElement;
         if (!parent) return;
+        // Reordering the siblings moves the focused element if it is one of
+        // them, which makes the browser drop focus. Restore it after moving.
+        const focusedElement = getFocusManager()
+          .getFocusedNode()
+          ?.getFocusableElement();
+        const hadDomFocus = focusedElement === document.activeElement;
         while (highlightSvg.nextSibling) {
           parent.insertBefore(highlightSvg.nextSibling, highlightSvg);
+        }
+        if (
+          hadDomFocus &&
+          focusedElement &&
+          focusedElement !== document.activeElement &&
+          focusedElement.isConnected
+        ) {
+          focusedElement.focus({preventScroll: true});
         }
       });
       this.recomputeAriaContext(highlightSvg);

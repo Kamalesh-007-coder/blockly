@@ -1348,11 +1348,11 @@ export class BlockSvg
    * `blockOnly`` is set to `true`) to the end of their respective parents so
    * they render on top of their siblings.
    *
-   * Unlike `bringToFront`, this does not preserve focus across the reorder, so
-   * it is safe to call from within a focus callback
+   * This preserves DOM focus across the reorder, so it is safe to call from
+   * within a focus callback.
    *
    * @param blockOnly True to only move this block to the front without
-   * adjusting its parents.
+   *     adjusting its parents.
    * @internal
    */
   moveSvgRootToFront(blockOnly = false) {
@@ -1361,23 +1361,40 @@ export class BlockSvg
     }
     requestAnimationFrame(() => {
       if (this.dragging) return;
-      /* eslint-disable-next-line @typescript-eslint/no-this-alias */
-      let block: this | null = this;
-      do {
-        if (block.isDeadOrDying()) return;
-        const root = block.getSvgRoot();
-        const parent = root.parentNode;
-        if (!parent) return;
-        const childNodes = parent.childNodes;
-        // Avoid moving the block if it's already at the bottom.
-        if (childNodes[childNodes.length - 1] !== root) {
-          while (root.nextSibling) {
-            parent.insertBefore(root.nextSibling, root);
+      // Moving the block in the DOM makes the browser drop focus if the
+      // focused element is inside it. Restore focus after the move.
+      const focusedElement = getFocusManager()
+        .getFocusedNode()
+        ?.getFocusableElement();
+      const hadDomFocus = focusedElement === document.activeElement;
+      try {
+        /* eslint-disable-next-line @typescript-eslint/no-this-alias */
+        let block: this | null = this;
+        do {
+          if (block.isDeadOrDying()) return;
+          const root = block.getSvgRoot();
+          const parent = root.parentNode;
+          if (!parent) return;
+          const childNodes = parent.childNodes;
+          // Avoid moving the block if it's already at the bottom.
+          if (childNodes[childNodes.length - 1] !== root) {
+            while (root.nextSibling) {
+              parent.insertBefore(root.nextSibling, root);
+            }
           }
+          if (blockOnly) break;
+          block = block.getParent();
+        } while (block);
+      } finally {
+        if (
+          hadDomFocus &&
+          focusedElement &&
+          focusedElement !== document.activeElement &&
+          focusedElement.isConnected
+        ) {
+          focusedElement.focus({preventScroll: true});
         }
-        if (blockOnly) break;
-        block = block.getParent();
-      } while (block);
+      }
     });
   }
 
